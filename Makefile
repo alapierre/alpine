@@ -1,5 +1,5 @@
 IMAGE_NAME=lapierre/alpine
-IMAGE_VERSION=3.24.1
+IMAGE_VERSION=3.24.2
 
 build:
 	docker build --pull -t $(IMAGE_NAME):$(IMAGE_VERSION) .
