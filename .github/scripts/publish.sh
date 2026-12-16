@@ -18,8 +18,26 @@ trap 'docker logout' EXIT
 skopeo copy --all --preserve-digests oci-archive:candidate/image.tar "docker://$IMAGE:$tag"
 [[ $(digest_of "$IMAGE:$tag") == "$digest" ]]
 
+# Docker Hub may need time to expose the new OCI signature to readers.
+verify_after_signing() {
+    local delay status
+    for delay in 2 4 8 16 30 60; do
+        if verify_release "$@"; then
+            return 0
+        else
+            status=$?
+        fi
+        # Cosign 3.1.6 returned 10 for "no signatures found".
+        # A rejected signature or any other error must stop promotion.
+        if (( status != 10 )); then return "$status"; fi
+        echo "Signature not visible for $1 yet. Retrying in ${delay}s." >&2
+        sleep "$delay"
+    done
+    verify_release "$@"
+}
+
 cosign sign --yes -a "channel=$CHANNEL" "$IMAGE@$digest"
-verify_release "$IMAGE@$digest" "$CHANNEL" "$GITHUB_REPOSITORY"
+verify_after_signing "$IMAGE@$digest" "$CHANNEL" "$GITHUB_REPOSITORY"
 
 docker buildx imagetools create --tag "$IMAGE:$CHANNEL" --tag "$IMAGE:latest" "$IMAGE@$digest"
 [[ $(digest_of "$IMAGE:$CHANNEL") == "$digest" ]]
