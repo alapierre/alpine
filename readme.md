@@ -1,37 +1,61 @@
-## Alpine base image patched version of official alpine image
+# Alpine Linux base image
 
-Image architecture: `amd64`, `arm/v7`, `arm64`
+The release workflow builds `linux/amd64`, `linux/arm64` and `linux/arm/v7`
+from the official Alpine 3.25 index pinned by digest for each build. Only the
+stable repositories configured by the base image are used.
 
-### How to build
+## Automated releases
 
-```make build```
+At 00:17, 06:17, 12:17 and 18:17 UTC the workflow checks the official image
+digest, source revision and available APK upgrades on each platform of the
+signed release. Sunday at 00:17 UTC always triggers a clean rebuild.
+Publish the first signed `lapierre/alpine:3` before enabling the Java workflow.
 
-or multi arch build:
+Pushes to `master` and **Actions → Run workflow** on `master` force a rebuild.
+Pull requests build and scan only. Scheduled checks require an existing
+signed release. After a failed first deployment, fix the error and manually
+run the workflow on `master`. Monitor the last successful run. GitHub may
+[disable schedules in inactive public repositories](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
-```make multiarch```
+## Setup
 
+- Enable GitHub Actions and allow the pinned GitHub, Docker and Sigstore actions.
+- Set repository Actions secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD`.
+  Use a [Docker Hub access token](https://docs.docker.com/security/access-tokens/)
+  with read and write access, preferably dedicated to CI. Docker Hub images
+  must be publicly readable for the unprivileged update checks.
+- Protect `master` and review workflow and script changes. The publish job
+  gets a GitHub OIDC token and signs through public Sigstore. No private
+  signing key or Sigstore account is required. Signing records are public.
+- Optionally configure [Docker Hub tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/)
+  for `^[0-9][0-9a-z._-]*-b[0-9]+\.[0-9]+$` only. Keep the aliases mutable.
 
-## Trivi scan
+## Release checks and verification
 
+Buildx exports an OCI archive with provenance. The workflow tests each
+platform and saves a Trivy JSON report and CycloneDX SBOM as Actions
+artifacts. A missing OS scan, scanner error, any CRITICAL finding or a
+HIGH finding with an available fix prevents promotion. All selected builds
+must pass before publishing starts.
+
+The release job copies the tested index without rebuilding it, checks the
+digest, signs the digest with Cosign and verifies the signature before
+updating both `:3` and `:latest`. The release tag ends in `-b<run-id>.<attempt>`.
+Use Actions for releases. Legacy Makefile push targets bypass these checks.
+
+Optional verification with Cosign and Docker Buildx:
+
+```bash
+image=lapierre/alpine
+digest=$(docker buildx imagetools inspect "$image:3" --format '{{.Manifest.Digest}}')
+cosign verify --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity https://github.com/alapierre/alpine/.github/workflows/release.yaml@refs/heads/master \
+  -a channel=3 "$image@$digest"
 ```
-trivy image lapierre/alpine:3
-2026-11-20T08:13:08+01:00	INFO	[vuln] Vulnerability scanning is enabled
-2026-11-20T08:13:08+01:00	INFO	[secret] Secret scanning is enabled
-2026-11-20T08:13:08+01:00	INFO	[secret] If your scanning is slow, please try '--scanners vuln' to disable secret scanning
-2026-11-20T08:13:08+01:00	INFO	[secret] Please see https://trivy.dev/docs/v0.76/guide/scanner/secret#recommendation for faster secret detection
-2026-11-20T08:13:08+01:00	INFO	Detected OS	family="alpine" version="3.24.4"
-2026-11-20T08:13:08+01:00	INFO	[alpine] Detecting vulnerabilities...	os_version="3.24" repository="3.24" pkg_num=18
-2026-11-20T08:13:08+01:00	INFO	Number of language-specific files	num=0
 
-Report Summary
+Use the verified digest in downstream builds. Pulling a tag alone does not
+verify the signature or prevent replay of a previously signed image.
 
-┌───────────────────────────────────┬────────┬─────────────────┬─────────┐
-│              Target               │  Type  │ Vulnerabilities │ Secrets │
-├───────────────────────────────────┼────────┼─────────────────┼─────────┤
-│ lapierre/alpine:3 (alpine 3.24.4) │ alpine │        0        │    -    │
-└───────────────────────────────────┴────────┴─────────────────┴─────────┘
-Legend:
-- '-': Not scanned
-- '0': Clean (no security findings detected)
-```
+## Local build
 
+`docker build --pull --no-cache -t local/alpine:3 .`
