@@ -17,6 +17,7 @@ latest=true
 repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
 notes="$RUNNER_TEMP/release.md"
 cat > "$notes" <<EOF
+- **Release reason** ${RELEASE_REASON:?Missing release reason from plan}
 - **Image** [\`$IMAGE:$tag\`](https://hub.docker.com/r/$IMAGE/tags?name=$tag)
 - **Aliases at publication** \`$IMAGE:$CHANNEL\`, \`$IMAGE:latest\`
 - **Base image** \`$base_image@$base\`
