@@ -30,6 +30,23 @@ run the workflow on `master`. Monitor the last successful run. GitHub may
 - Optionally configure [Docker Hub tag immutability](https://docs.docker.com/docker-hub/repos/manage/hub-images/immutable-tags/)
   for `^[0-9][0-9a-z._-]*-b[0-9]+\.[0-9]+$` only. Keep the aliases mutable.
 
+## GitHub Releases
+
+Each successful promotion creates a [release](https://github.com/alapierre/alpine/releases)
+marked as Latest.
+
+The release uses the full Docker image tag and targets the exact build commit.
+Its notes include the image and base digests, verification commands, scan
+summary and links to the source and build. Assets include the OCI index and
+per-platform CycloneDX SBOMs and Trivy JSON reports.
+
+Only the GitHub release job gets `contents: write` through the built-in
+`GITHUB_TOKEN`. Allow it to create version tags if repository rules restrict
+tag creation. The automated Git tag has no personal GPG signature. Use Cosign
+to verify the image. If release creation fails, rerun the failed release job
+while the reports are still available. A matching draft can be completed.
+A published release is left unchanged.
+
 ## Release checks and verification
 
 Buildx exports an OCI archive with provenance. The workflow tests each

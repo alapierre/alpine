@@ -43,3 +43,4 @@ docker buildx imagetools create --tag "$IMAGE:$CHANNEL" --tag "$IMAGE:latest" "$
 [[ $(digest_of "$IMAGE:$CHANNEL") == "$digest" ]]
 [[ $(digest_of "$IMAGE:latest") == "$digest" ]]
 echo "Published \`$IMAGE:$tag\` as \`$IMAGE:$CHANNEL\` at \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+echo "release_$CHANNEL=$tag@$digest" >> "$GITHUB_OUTPUT"

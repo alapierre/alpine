@@ -101,6 +101,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      release_3: ${{ steps.promote.outputs.release_3 }}
     strategy:
       fail-fast: false
       matrix:
@@ -120,7 +122,42 @@ jobs:
           name: candidate-${{ matrix.channel }}
           path: candidate
       - name: Publish by digest, sign, verify and update aliases
+        id: promote
         env:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
           DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
         run: bash .github/scripts/publish.sh
+
+  github-release:
+    needs: [plan, publish]
+    if: >-
+      needs.publish.result == 'success' &&
+      github.repository == 'alapierre/alpine' &&
+      github.ref == 'refs/heads/master' &&
+      github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.plan.outputs.channels) }}
+    env:
+      CHANNEL: ${{ matrix.channel }}
+      PUBLISHED: ${{ needs.publish.outputs[format('release_{0}', matrix.channel)] }}
+    steps:
+      - name: Check publication output
+        if: env.PUBLISHED == ''
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reports-${{ matrix.channel }}
+          path: reports
+      - name: Create GitHub release with SBOMs and scan reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/github-release.sh
